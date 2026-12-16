@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using MultiDepLao.Core;
 using MultiDepLao.Win32;
@@ -62,7 +63,17 @@ public partial class MainWindow : Window
         _tray = new TrayController(RestoreFromTray, () => { if (!_locked) LockRequested(); },
             () => { RestoreFromTray(); Close(); }, () => _svc.Lock.HasPassword && !_locked,
             () => { RestoreFromTray(); OpenAbout(); }, () => { RestoreFromTray(); OpenDonate(); },
-            () => { RestoreFromTray(); OpenWhatsNew(); });
+            () => { RestoreFromTray(); OpenWhatsNew(); }, allowDiag: _svc.IsPortable);
+        // Khoi phuc vi tri TRUOC khi hien (va truoc khi Glue gan cua so Zalo): HWND da co nhung chua Show.
+        SourceInitialized += (_, _) =>
+        {
+            try { RestoreWindowPlacement(); }
+            catch (Exception ex) { _svc.Log.Warn("khoi phuc vi tri cua so: " + ex.GetType().Name); }
+        };
+        _placeTimer.Tick += (_, _) => { _placeTimer.Stop(); SaveWindowPlacement(); };
+        LocationChanged += (_, _) => SchedulePlacementSave();
+        SizeChanged += (_, _) => SchedulePlacementSave();
+        StateChanged += (_, _) => SchedulePlacementSave();
         SourceInitialized += (_, _) =>
         {
             _hotkeys = new HotkeyController(new System.Windows.Interop.WindowInteropHelper(this).Handle,
@@ -101,12 +112,14 @@ public partial class MainWindow : Window
         svc.CopyProgress += OnCopyProgress;
         if (svc.Updates != null) { svc.Updates.Changed += s => Dispatcher.BeginInvoke(() => ApplyUpdate(s)); ApplyUpdate(svc.Updates.State); }
 
+        Loaded += (_, _) => CaptureNormalRect();
         Loaded += (_, _) =>
         {
             ApplyMinSize();
             if (_accounts.Count > 0 && AccountList.SelectedItem == null) AccountList.SelectedIndex = 0;
             RefreshRight(); UpdateTotal();
             Dispatcher.BeginInvoke(TryAutoShowWhatsNew, DispatcherPriority.Background);
+            ScheduleAppUpdateCheck();
             _ = AutoStartWebAsync();
         };
         IsVisibleChanged += (_, _) => RefreshWebVisibility();
@@ -235,6 +248,123 @@ public partial class MainWindow : Window
     {
         base.OnDpiChanged(oldDpi, newDpi);
         Dispatcher.BeginInvoke(() => { ApplyMinSize(); _ctrl.ResetSizeLogs(); _ctrl.SyncSelected(true); }, DispatcherPriority.Loaded);
+    }
+
+    // ------------------------------------------------------------ nho vi tri / kich thuoc / phong to
+    // Don vi luu: pixel thiet bi o toa do man hinh ao (xem WindowConfig). WPF dung DIP = px * 96 / dpi cua man hinh dang chua
+    // cua so, nen luu = RestoreBounds * DpiScale cua chinh cua so (chinh xac), va khoi phuc bang SetWindowPos (pixel) truoc khi Show.
+
+    private readonly DispatcherTimer _placeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    private void SchedulePlacementSave()
+    {
+        if (!IsLoaded) return;
+        CaptureNormalRect();   // ghi nho NGAY (truoc khi co the phong to/thu nho), chi luu file sau debounce
+        _placeTimer.Stop(); _placeTimer.Start();   // debounce: luu 1 s sau lan doi cuoi
+    }
+
+    /// <summary>Vung binh thuong: chi lay GetWindowRect (toa do MAN HINH, cung he voi SetWindowPos) khi cua so dang Normal.
+    /// Khong dung RestoreBounds/rcNormalPosition vi do la toa do WORKSPACE (lech theo taskbar canh tren/trai) -> troi moi lan dong/mo.</summary>
+    private void CaptureNormalRect()
+    {
+        if (!IsLoaded || _inTray || !IsVisible || WindowState != WindowState.Normal) return;
+        var h = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (!NativeScreens.GetWindowRect(h, out var rc) || rc.R - rc.L < 50 || rc.B - rc.T < 50) return;
+        _normalRect = new PxRect(rc.L, rc.T, rc.R, rc.B);
+        _normalDpi = (int)Math.Round(VisualTreeHelper.GetDpi(this).PixelsPerInchX);
+    }
+
+    private void SaveWindowPlacement()
+    {
+        _placeTimer.Stop();
+        // Khong luu khi dang an xuong khay (--tray) / chua hien: giu gia tri da luu.
+        if (!IsLoaded || _inTray || !IsVisible) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        CaptureNormalRect();   // khi phong to/thu nho, vung binh thuong khong doi nen dung gia tri da nho
+        if (_normalRect is not { } nr)
+        {
+            var rb = RestoreBounds;   // du phong hiem (chua tung o Normal va khong co gia tri da luu)
+            if (rb.IsEmpty || double.IsNaN(rb.Width) || rb.Width < 50 || rb.Height < 50) return;
+            nr = PxRect.FromSize((int)Math.Round(rb.Left * dpi.DpiScaleX), (int)Math.Round(rb.Top * dpi.DpiScaleY),
+                (int)Math.Round(rb.Width * dpi.DpiScaleX), (int)Math.Round(rb.Height * dpi.DpiScaleY));
+        }
+        var w = new WindowConfig
+        {
+            Left = nr.Left, Top = nr.Top, Width = nr.Width, Height = nr.Height,
+            Maximized = WindowState == WindowState.Maximized || (WindowState == WindowState.Minimized && _lastNonMin == WindowState.Maximized),
+            Dpi = _normalDpi > 0 ? _normalDpi : (int)Math.Round(dpi.PixelsPerInchX),
+        };
+        var cfg = _svc.Profiles.Config;
+        var old = cfg.Window;
+        if (old != null && old.Left == w.Left && old.Top == w.Top && old.Width == w.Width && old.Height == w.Height
+            && old.Maximized == w.Maximized && old.Dpi == w.Dpi) return;
+        try { _svc.Profiles.SetWindow(w); }
+        catch (Exception ex) { _svc.Log.Warn("luu vi tri cua so: " + ex.GetType().Name); }
+    }
+
+    private PxRect? _normalRect;       // vung binh thuong gan nhat (toa do man hinh, pixel)
+    private int _normalDpi;
+    private (PxRect Rect, bool Maximized)? _pendingPlacement;   // khoi dong xuong khay: ap khi hien lai
+
+    private void RestoreWindowPlacement()
+    {
+        var saved = _svc.Profiles.Config.Window;
+        if (saved is not { IsValid: true }) return;
+        var screens = NativeScreens.Enumerate();
+        var r = WindowPlacementLogic.Resolve(PxRect.FromSize(saved.Left, saved.Top, saved.Width, saved.Height), saved.Dpi, screens);
+        _normalRect = r; _normalDpi = saved.Dpi;
+        if (_inTray || WindowState == WindowState.Minimized)
+        {
+            // Khoi dong xuong khay: KHONG doi WindowState (khong bung ra man hinh); chi nho de ap khi mo tu khay.
+            if (saved.Maximized) _lastNonMin = WindowState.Maximized;
+            _pendingPlacement = (r, saved.Maximized);
+            return;
+        }
+        ApplyPlacement(r, saved.Maximized);
+    }
+
+    private void ApplyPlacement(PxRect r, bool maximized)
+    {
+        var h = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        const uint flags = 0x0004 | 0x0010;   // NOZORDER | NOACTIVATE
+        NativeScreens.SetWindowPos(h, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, flags);
+        // Neu man hinh dich khac DPI, lan dat tren da kich WM_DPICHANGED va WPF ap "suggested rect" ghi de kich thuoc/vi tri;
+        // dat lai lan 2 (luc nay DPI da doi) de ra dung vung da tinh.
+        NativeScreens.SetWindowPos(h, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, flags);
+        if (maximized) { _lastNonMin = WindowState.Maximized; WindowState = WindowState.Maximized; }
+    }
+
+    private static class NativeScreens
+    {
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        public struct RECT { public int L, T, R, B; }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+        private delegate bool EnumProc(IntPtr hMon, IntPtr hdc, IntPtr rc, IntPtr data);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, EnumProc cb, IntPtr data);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr h, ref MONITORINFO mi);
+        [System.Runtime.InteropServices.DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr h, int type, out uint x, out uint y);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr h, out RECT rc);
+
+        /// <summary>Man hinh chinh dung dau danh sach.</summary>
+        public static List<ScreenInfo> Enumerate()
+        {
+            var list = new List<(bool primary, ScreenInfo s)>();
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (hm, _, _, _) =>
+            {
+                var mi = new MONITORINFO { Size = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
+                if (!GetMonitorInfo(hm, ref mi)) return true;
+                int dpi = 96;
+                try { if (GetDpiForMonitor(hm, 0, out var x, out _) == 0 && x > 0) dpi = (int)x; } catch { /* giu 96 */ }
+                list.Add(((mi.Flags & 1) != 0, new ScreenInfo(new PxRect(mi.Monitor.L, mi.Monitor.T, mi.Monitor.R, mi.Monitor.B),
+                    new PxRect(mi.Work.L, mi.Work.T, mi.Work.R, mi.Work.B), dpi)));
+                return true;
+            }, IntPtr.Zero);
+            return list.OrderByDescending(p => p.primary).Select(p => p.s).ToList();
+        }
     }
 
     /// <summary>Cua so app toi thieu sao cho vung Zalo >= 550x680 DIP.</summary>
@@ -403,6 +533,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateTaskbarBadge(bool on)
     {
+        _tray?.SetUnread(on);   // A8: cham do tren icon khay, cung nguon voi cham taskbar
         try
         {
             if (!on) { if (TaskbarItemInfo != null) TaskbarItemInfo.Overlay = null; return; }
@@ -528,6 +659,18 @@ public partial class MainWindow : Window
     {
         _inTray = false;
         _tray?.ResetTip();
+        ShowActivated = true;   // StartInTray dat false; WPF khong cho Show khi ShowActivated=false va WindowState=Maximized
+        if (_pendingPlacement is { } pp)
+        {
+            // Lan mo dau tu khay sau khi khoi dong --tray: dat vung binh thuong roi moi phong to (neu da luu la phong to).
+            _pendingPlacement = null;
+            try
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                ApplyPlacement(pp.Rect, pp.Maximized);
+            }
+            catch (Exception ex) { _svc.Log.Warn("khoi phuc vi tri cua so: " + ex.GetType().Name); }
+        }
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = _lastNonMin == WindowState.Minimized ? WindowState.Normal : _lastNonMin;
         Activate();
@@ -716,6 +859,7 @@ public partial class MainWindow : Window
     {
         Find(st.Id)?.Apply(st);
         UpdateTotal();
+        if (st.State == InstanceState.Stopping) _ctrl.Reconcile(st.Id);   // an ngay cua so dang tat (khong cho vong 1 s, 3c)
     }
 
     private void AccountList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -746,7 +890,11 @@ public partial class MainWindow : Window
         if (e.OriginalSource is DependencyObject d)
         {
             var item = ItemsControl.ContainerFromElement(AccountList, d) as ListBoxItem;
-            if (item?.DataContext is AccountViewModel vm) { item.IsSelected = true; _ctxTarget = vm; }
+            // KHONG chon muc bi bam phai (Phase 5 3c): chon lam hien cua so Zalo cua tai khoan do ~160 ms truoc khi menu mo (lop phu
+            // an no), va sau khi menu dong (vd vua bam Ngu) no lai hien -> nguoi dung dang xem tai khoan khac thay "khung trang nhay".
+            // Menu chi tac dong _ctxTarget; tai khoan dang xem giu nguyen.
+            // ListBoxItem tu chon khi nhan chuot phai -> chan su kien (menu ngu canh van mo khi nha chuot).
+            if (item?.DataContext is AccountViewModel vm) { _ctxTarget = vm; e.Handled = true; }
         }
     }
 
@@ -849,19 +997,9 @@ public partial class MainWindow : Window
             _svc.Log.Warn($"[{id}] khoi dong lai: instance cu chua nha sau 15 s, khong bat lai");
             return;
         }
-        for (int retries = 0; ; retries++)
-        {
-            await StartCoreAsync(vm, force: true);
-            // Theo doi den khi len Running/het thoi han Starting som; thoat ngay -> thu lai 1 lan.
-            var until = DateTime.UtcNow.AddSeconds(8);
-            InstanceStatus st;
-            while ((st = _svc.Manager.GetStatus(id)).State == InstanceState.Starting && DateTime.UtcNow < until)
-                await Task.Delay(250);
-            if (!RestartPolicy.ShouldRetry(st.State, st.Reason, retries)) return;
-            _svc.Log.Warn($"[{id}] khoi dong lai: Zalo thoat ngay, thu lai sau 2 s");
-            await Task.Delay(2000);
-            if (!await WaitRestartReadyAsync(id, old, TimeSpan.FromSeconds(10))) return;
-        }
+        if (_closeFlow) return;
+        // Thu lai khi "thoat ngay" chi o StartCoreAsync (mot cho duy nhat, dung khi dang dong app).
+        await StartCoreAsync(vm, force: true);
     }
 
     /// <summary>Cho manager bao Stopped/Error VA cac tien trinh Zalo cu (snapshot truoc khi tat) da thoat.</summary>
@@ -911,8 +1049,22 @@ public partial class MainWindow : Window
                 _svc.Log.Info($"[{vm.Id}] nguoi dung chap nhan bat vuot gioi han {n}");
                 await _svc.Governor.EnsureRoomAsync(ids, sel, force: true);
             }
+            if (_closeFlow) return;
             _svc.Governor.ClearSlept(vm.Id);
             await _svc.CallOwner.StartAsync(vm.Id); // xep hang, bat chu quyen goi truoc; chay ngoai UI thread
+            // Luoi an toan: van "thoat ngay khi khoi dong" -> StartAsync tu doi lockfile mat (tran 90 s) roi thu lai, toi da 2 lan.
+            for (int retries = 0; ; retries++)
+            {
+                var until = DateTime.UtcNow.AddSeconds(8);
+                InstanceStatus st;
+                while ((st = _svc.Manager.GetStatus(vm.Id)).State == InstanceState.Starting && DateTime.UtcNow < until)
+                    await Task.Delay(250);
+                if (_closeFlow || !RestartPolicy.ShouldRetry(st.State, st.Reason, retries, 2)) break;
+                _svc.Log.Warn($"[{vm.Id}] Bat: Zalo thoat ngay, cho nha khoa roi thu lai ({retries + 1}/2)");
+                await Task.Delay(1000);
+                if (_closeFlow) break;
+                await _svc.CallOwner.StartAsync(vm.Id);
+            }
             foreach (var i in ids) _svc.Governor.NoteSelected(i);
         }
         finally { _starting.Remove(vm.Id); }
@@ -923,6 +1075,34 @@ public partial class MainWindow : Window
         _ctrl.PushOverlay();
         try { return MessageDialog.Ask(this, title, msg, DialogKind.Warning); }
         finally { _ctrl.PopOverlay(); }
+    }
+
+    /// <summary>Man hinh Dung luong (mo tu Cai dat). Trang thai (cau hinh/dang chay) lay moi moi lan quet va moi lan xoa.</summary>
+    private void OpenStorage(Window owner)
+    {
+        var svc = _svc;
+        (StorageContext, IReadOnlyList<StorageAccount>) State()
+        {
+            var accs = svc.Profiles.Accounts;
+            var ctx = new StorageContext
+            {
+                Paths = svc.Paths,
+                ConfigIds = accs.Select(a => a.Id).ToList(),
+                CaptureOwnerId = svc.Profiles.Config.CaptureOwnerId,
+                IsRunning = svc.Manager.IsRunning,
+                AnyRunning = () => svc.Manager.GetAll().Any(s => s.State is InstanceState.Starting or InstanceState.Running or InstanceState.Stopping),
+                // Khong chac (loi truy cap...) -> coi nhu CON SONG; chi ArgumentException (khong co tien trinh) la da chet
+                IsPidAlive = pid =>
+                {
+                    try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
+                    catch (ArgumentException) { return false; }
+                    catch { return true; }
+                },
+                NoCapBusy = () => svc.Updates?.State.Copying == true,
+            };
+            return (ctx, accs.Select(a => new StorageAccount(a.Id, a.DisplayName, a.Kind == AccountKind.Web)).ToList());
+        }
+        new StorageDialog(owner, State, svc.Log).ShowDialog();
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings(false);
@@ -944,7 +1124,7 @@ public partial class MainWindow : Window
             var dlg = new SettingsDialog(this, cfg.MaxRunning, _svc.Governor.AutoMax, cfg.AutoSleepMinutes, _accounts.Count(a => a.IsActive && !a.IsWeb),
                 _svc.Lock, cfg.Lock, focusLock,
                 Loc.F("Cap.Line", _svc.CaptureOwner.OwnerId is { } co ? (Find(co)?.DisplayName ?? co) : Loc.T("Cap.None")), cfg.Theme, cfg.Accent,
-                autoStartNow, w => new AboutDialog(w,_svc.Paths.Root, _svc.IsPortable).ShowDialog(), cfg.Language, zaloRunEntry, cfg.PcPrivateNotify) { Owner = this };
+                autoStartNow, w => new AboutDialog(w,_svc.Paths.Root, _svc.IsPortable).ShowDialog(), cfg.Language, zaloRunEntry, cfg.PcPrivateNotify, OpenStorage, cfg.CheckUpdates) { Owner = this };
             bool ok = dlg.ShowDialog() == true;
             bool hasPw = _svc.Lock.HasPassword;
             var l = cfg.Lock;
@@ -959,6 +1139,13 @@ public partial class MainWindow : Window
                 if (dlg.AutoStart != autoStartNow) ApplyAutoStart(dlg.AutoStart);
                 _svc.Profiles.SetPcPrivateNotify(dlg.PcNotify);
                 if (_notify != null) _notify.HidePopups = dlg.PcNotify;
+                _svc.Profiles.SetCheckUpdates(dlg.CheckUpdates);
+                if (!dlg.CheckUpdates)
+                {
+                    try { _appUpdateCts?.Cancel(); } catch { }
+                    _appUpdate = null;
+                    AppUpdateBanner.Visibility = Visibility.Collapsed;
+                }
                 _svc.Profiles.SetMaxRunning(dlg.MaxRunning);
                 _svc.Profiles.SetAutoSleepMinutes(dlg.AutoSleepMinutes);
                 _svc.Profiles.SetLock(hasPw && dlg.LockEnabled, dlg.LockOnStart, dlg.LockOnMinimize, dlg.LockIdleMinutes);
@@ -1231,6 +1418,7 @@ public partial class MainWindow : Window
         if (_lastOwner is { } st) ApplyOwner(st);
         if (CopyText.Visibility == Visibility.Visible) CopyText.Text = Loc.F("Footer.Copy", _copyPct);
         if (SleepNote.Visibility == Visibility.Visible && _sleptId != null) SleepNote.Text = Loc.F("Footer.Slept", Find(_sleptId)?.DisplayName ?? _sleptId);
+        if (_appUpdate != null && AppUpdateBanner.Visibility == Visibility.Visible) AppUpdateText.Text = Loc.F("Upd.Available", _appUpdate.Version);
         if (_locked) { LockError.Text = ""; _retryMsgShown = false; UpdateRetryUi(); }
     }
 
@@ -1606,6 +1794,90 @@ public partial class MainWindow : Window
         else UpdateNote.Visibility = Visibility.Collapsed;
     }
 
+    // ------------------------------------------------------------ kiem tra ban moi cua app (mac dinh tat)
+
+    private bool _appUpdateScheduled;
+    private DispatcherTimer? _appUpdateTimer;
+    private CancellationTokenSource? _appUpdateCts;
+    private UpdateInfo? _appUpdate;
+
+    private void ScheduleAppUpdateCheck()
+    {
+        if (_appUpdateScheduled) return;
+        _appUpdateScheduled = true;
+        // Hen gio luon chay (re, khong mang); moi lan tich chi ket noi khi CheckUpdates bat VA ShouldCheck (>= 24 h).
+        // Lan dau sau 20 s, sau do moi 1 gio: app chay nhieu ngay (khay) van kiem moi ngay mot lan; bat lai trong cai dat cung duoc.
+        _appUpdateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        _appUpdateTimer.Tick += (_, _) =>
+        {
+            if (_appUpdateTimer != null) _appUpdateTimer.Interval = TimeSpan.FromHours(1);
+            _ = RunAppUpdateCheckAsync();
+        };
+        _appUpdateTimer.Start();
+    }
+
+    private void CancelAppUpdateCheck()
+    {
+        _appUpdateTimer?.Stop();
+        _appUpdateTimer = null;
+        try { _appUpdateCts?.Cancel(); } catch { }
+        _appUpdateCts?.Dispose();
+        _appUpdateCts = null;
+    }
+
+    private async Task RunAppUpdateCheckAsync()
+    {
+        if (_closeFlow || _appUpdateCts != null) return;   // dang kiem (khong chay chong)
+        var cfg = _svc.Profiles.Config;
+        if (!cfg.CheckUpdates || !UpdateCheck.ShouldCheck(cfg.UpdateLastCheckUtc, DateTime.UtcNow)) return;
+
+        _appUpdateCts = new CancellationTokenSource();
+        var ct = _appUpdateCts.Token;
+
+        UpdateInfo? info;
+        try { info = await Task.Run(() => UpdateChecker.FetchLatestAsync(ct)); }
+        catch { info = null; }
+        finally { _appUpdateCts?.Dispose(); _appUpdateCts = null; }
+
+        if (_closeFlow || ct.IsCancellationRequested || !_svc.Profiles.Config.CheckUpdates) return;
+
+        if (info == null)
+        {
+            _svc.Log.Warn("[update] khong kiem tra duoc ban moi");
+            return;
+        }
+
+        try { _svc.Profiles.SetUpdateLastCheckUtc(DateTime.UtcNow); }
+        catch (Exception ex) { _svc.Log.Warn("[update] luu thoi diem kiem tra: " + ex.GetType().Name); }
+
+        if (UpdateCheck.IsNewer(info.Version, AppInfo.Version) &&
+            !string.Equals(info.Version, _svc.Profiles.Config.UpdateDismissedVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            _appUpdate = info;
+            AppUpdateText.Text = Loc.F("Upd.Available", info.Version);
+            AppUpdateBanner.Visibility = Visibility.Visible;
+            _svc.Log.Info($"[update] co ban moi {info.Version}");
+        }
+    }
+
+    private void AppUpdateOpen_Click(object sender, RoutedEventArgs e)
+    {
+        var url = _appUpdate?.PageUrl ?? AppInfo.ReleasesUrl;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { _svc.Log.Warn("[update] mo trang tai: " + ex.GetType().Name); }
+    }
+
+    private void AppUpdateDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        if (_appUpdate is { } info)
+        {
+            try { _svc.Profiles.SetUpdateDismissedVersion(info.Version); }
+            catch (Exception ex) { _svc.Log.Warn("[update] luu phien ban da an: " + ex.GetType().Name); }
+        }
+        _appUpdate = null;
+        AppUpdateBanner.Visibility = Visibility.Collapsed;
+    }
+
     // ------------------------------------------------------------ dong app
 
     /// <summary>Goi khi crash/thoat: tra moi cua so Zalo ve nguyen trang.</summary>
@@ -1639,7 +1911,9 @@ public partial class MainWindow : Window
                 var yes = MessageDialog.Ask(this, Loc.F("Act.CloseTitle", AppInfo.DisplayName), Loc.F("Act.CloseMsg", AppInfo.DisplayName, active.Count), DialogKind.Question);
                 if (!yes) { _ctrl.PopOverlay(); _closeFlow = false; return; }
             }
+            try { SaveWindowPlacement(); } catch (Exception ex) { _svc.Log.Warn("luu vi tri cua so: " + ex.GetType().Name); }
             _tick.Stop(); _fastTick.Stop(); _ramTick.Stop(); _ownerTick.Stop(); _idleTick.Stop(); _lockTick.Stop(); _retryTick.Stop();
+            CancelAppUpdateCheck();
             _notify?.Dispose();
             _unread?.Dispose();
             _hotkeys?.Dispose();
@@ -1655,6 +1929,7 @@ public partial class MainWindow : Window
                 // Tat Zalo TRUOC khi cua so con gan/do ngoai man hinh (tranh "loi" cua so goc ~150 ms); chi tra cua so cua instance con song
                 try { App.StartupCts.Cancel(); } catch { /* luot tu bat dang do se dung */ }
                 _ctrl.BeginClosing();
+                _svc.Manager.SkipExitSettle = true;   // dong app: khong cho Zalo don xong tung tai khoan
                 var dlg = pcIds.Count > 0 ? new ProgressWindow(this, Loc.T("Act.StoppingTitle"), pcIds.Count) : null;
                 dlg?.Show();
                 int done = 0;

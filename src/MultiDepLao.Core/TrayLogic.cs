@@ -12,6 +12,19 @@ public static class TrayLogic
         return text.Length > MaxTip ? text[..MaxTip] : text;
     }
 
+    /// <summary>Chi gui NIM_MODIFY khi trang thai co/khong cham doi (tranh nhay icon).</summary>
+    public static bool NeedsUpdate(bool shown, bool wanted) => shown != wanted;
+
+    /// <summary>Hinh hoc cham do tren icon size x size: tam goc tren phai. Radius la ban kinh NGOAI (gom vien trang), ~ 28% canh;
+    /// vien trang ~ 1/10 canh (toi thieu 1 px). Cham sat mep: Cx + Radius = size. Khi ve (stroke can giua nep) dung ban kinh Radius - Border/2.</summary>
+    public static (double Cx, double Cy, double Radius, double Border) BadgeGeometry(int size)
+    {
+        double border = Math.Max(1, Math.Round(size / 10.0));
+        double r = Math.Max(3, size * 0.28);
+        double c = size - r;
+        return (c, size - c, r, border);
+    }
+
     /// <summary>Chon chi so anh trong .ico: nho nhat co canh &gt;= target; neu khong co thi lon nhat. -1 neu rong.</summary>
     public static int PickIconIndex(IReadOnlyList<int> sizes, int target)
     {

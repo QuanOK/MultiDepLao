@@ -285,10 +285,14 @@ public sealed class SettingsDialog : Window
     private readonly CheckBox _autoStart = new() { Content = Loc.T("Set.AutoStartWin") };
     public bool PcNotify { get; private set; }
     private readonly CheckBox _pcNotify = new() { Content = Loc.T("Set.PcNotify") };
+    public bool CheckUpdates { get; private set; }
+    private readonly CheckBox _checkUpdates = new() { Content = Loc.T("Upd.Enable") };
+    private CancellationTokenSource? _updCts;
+    private bool _updClosed;
 
     private readonly AppLock? _lock;
-    private readonly CheckBox _lkOn = new() { Content = Loc.T("Lk.Enable"), Margin = new Thickness(0, 0, 0, 6) };
-    private readonly CheckBox _lkStart = new() { Content = Loc.T("Lk.OnStart"), Margin = new Thickness(0, 0, 0, 6) };
+    private readonly CheckBox _lkOn = new() { Content = Loc.T("Lk.Enable") };
+    private readonly CheckBox _lkStart = new() { Content = Loc.T("Lk.OnStart") };
     private readonly CheckBox _lkMin = new() { Content = Loc.T("Lk.OnMinimize") };
     private readonly TextBox _lkIdle = new() { Width = 56, Margin = new Thickness(8, 0, 8, 0) };
     private readonly TextBlock _lkStatus = DlgUi.Text("");
@@ -297,6 +301,13 @@ public sealed class SettingsDialog : Window
 
     // ----- the cai dat -----
     private static TextBlock Desc(string text) => DlgUi.Text(text, 0, "Muted", 12);
+
+    private static TextBlock OptionDesc(string key, double left = 0, double bottom = 0)
+    {
+        var t = Desc(Loc.T(key));
+        t.Margin = new Thickness(left, 3, 0, bottom);
+        return t;
+    }
 
     private static Border Card(string? glyph, string? title, params UIElement[] rows)
     {
@@ -329,10 +340,13 @@ public sealed class SettingsDialog : Window
 
     public SettingsDialog(Window owner, int? maxRunning, int autoMax, int? autoSleep, int runningNow,
         AppLock? appLock = null, LockConfig? lockCfg = null, bool focusLock = false, string? captureLine = null, string theme = "system", string accent = "teal",
-        bool autoStart = false, Action<Window>? openAbout = null, string language = "vi", bool zaloRunEntry = false, bool pcNotify = false)
+        bool autoStart = false, Action<Window>? openAbout = null, string language = "vi", bool zaloRunEntry = false, bool pcNotify = false,
+        Action<Window>? openStorage = null, bool checkUpdates = false)
     {
         PcNotify = pcNotify;
         _pcNotify.IsChecked = pcNotify;
+        CheckUpdates = checkUpdates;
+        _checkUpdates.IsChecked = checkUpdates;
         AutoStart = autoStart;
         _autoStart.IsChecked = autoStart;
         DlgUi.Setup(this, owner, Loc.T("Cmd.Settings"));
@@ -347,6 +361,7 @@ public sealed class SettingsDialog : Window
         radios.Children.Add(_thSystem); radios.Children.Add(_thLight); radios.Children.Add(_thDark);
         var themeRow = new StackPanel();
         themeRow.Children.Add(radios);
+        themeRow.Children.Add(OptionDesc("Set.Theme.Desc"));
         accent = AppConfig.NormalizeAccent(accent);
         Accent = accent;
         var accRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
@@ -364,6 +379,7 @@ public sealed class SettingsDialog : Window
             _accents.Add(rb); accRow.Children.Add(rb);
         }
         themeRow.Children.Add(accRow);
+        themeRow.Children.Add(OptionDesc("Set.Accent.Desc"));
         language = Loc.Normalize(language);
         Lang = language;
         var langRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
@@ -374,15 +390,19 @@ public sealed class SettingsDialog : Window
         _langEn = new RadioButton { GroupName = "language", Content = "English", IsChecked = language == Loc.En };
         langRow.Children.Add(_langVi); langRow.Children.Add(_langEn);
         themeRow.Children.Add(langRow);
+        themeRow.Children.Add(OptionDesc("Set.Language.Desc"));
         Sections.Children.Add(Card("", Loc.T("Set.Appearance"), themeRow));
 
-        _auto = new RadioButton { GroupName = "maxRunning", Content = Loc.F("Set.MaxAuto", autoMax), IsChecked = maxRunning == null, Margin = new Thickness(0, 0, 0, 8) };
+        _auto = new RadioButton { GroupName = "maxRunning", Content = Loc.F("Set.MaxAuto", autoMax), IsChecked = maxRunning == null };
         _manual = new RadioButton { GroupName = "maxRunning", Content = Loc.T("Set.MaxManual"), IsChecked = maxRunning != null, VerticalAlignment = VerticalAlignment.Center };
         _max.Text = (maxRunning ?? autoMax).ToString();
         var manualRow = new StackPanel { Orientation = Orientation.Horizontal };
         manualRow.Children.Add(_manual); manualRow.Children.Add(_max);
         var ramChoice = new StackPanel();
-        ramChoice.Children.Add(_auto); ramChoice.Children.Add(manualRow);
+        ramChoice.Children.Add(_auto);
+        ramChoice.Children.Add(OptionDesc("Set.MaxAuto.Desc", left: 28, bottom: 8));
+        ramChoice.Children.Add(manualRow);
+        ramChoice.Children.Add(OptionDesc("Set.MaxManual.Desc", left: 28));
         Sections.Children.Add(Card("", Loc.T("Set.MaxTitle"), ramChoice, Desc(
             Loc.T("Set.MaxDesc") + (runningNow > 0 ? Loc.F("Set.MaxRunningNow", runningNow) : ""))));
 
@@ -392,10 +412,16 @@ public sealed class SettingsDialog : Window
         sleepRow.Children.Add(_sleepOn); sleepRow.Children.Add(_minutes);
         sleepRow.Children.Add(DlgUi.Text(Loc.T("Set.Minutes")));
         sleepRow.Children[2].SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        Sections.Children.Add(Card(null, null, sleepRow, Desc(
+        var sleepChoice = new StackPanel();
+        sleepChoice.Children.Add(sleepRow);
+        sleepChoice.Children.Add(OptionDesc("Set.AutoSleep.Desc", left: 28));
+        Sections.Children.Add(Card(null, null, sleepChoice, Desc(
             Loc.T("Set.AutoSleepDesc"))));
 
-        var startRows = new List<UIElement> { _autoStart, Desc(Loc.T("Set.StartupDesc")) };
+        var autoStartChoice = new StackPanel();
+        autoStartChoice.Children.Add(_autoStart);
+        autoStartChoice.Children.Add(OptionDesc("Set.AutoStartWin.Desc", left: 28));
+        var startRows = new List<UIElement> { autoStartChoice, Desc(Loc.T("Set.StartupDesc")) };
         if (zaloRunEntry) startRows.Add(DlgUi.Text(Loc.T("Set.ZaloRunWarn"), 0, "Warn", 12));
         Sections.Children.Add(Card("", Loc.T("Set.Startup"), startRows.ToArray()));
 
@@ -405,13 +431,18 @@ public sealed class SettingsDialog : Window
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true }); }
             catch { /* bo qua */ }
         };
-        Sections.Children.Add(Card(null, null, _pcNotify, Desc(Loc.T("Set.PcNotifyDesc")), winNotif));
+        var pcNotifyChoice = new StackPanel();
+        pcNotifyChoice.Children.Add(_pcNotify);
+        pcNotifyChoice.Children.Add(OptionDesc("Set.PcNotify.Desc", left: 28));
+        Sections.Children.Add(Card(null, null, pcNotifyChoice, Desc(Loc.T("Set.PcNotifyDesc")), winNotif));
 
         if (captureLine != null)
             Sections.Children.Add(Card(null, null, DlgUi.Text(captureLine)));
 
         _lock = appLock;
         if (appLock != null) Sections.Children.Add(BuildLockSection(appLock, lockCfg ?? new LockConfig(), focusLock));
+
+        Sections.Children.Add(BuildUpdateSection());
 
         if (openAbout != null)
         {
@@ -424,6 +455,13 @@ public sealed class SettingsDialog : Window
             relBtn.Click += (_, _) => new WhatsNewDialog(this).ShowDialog();
             row.Children.Add(aboutBtn); row.Children.Add(relBtn); row.Children.Add(donateBtn);
             Sections.Children.Add(Card(null, null, row));
+        }
+
+        if (openStorage != null)
+        {
+            var storBtn = new Button { Content = Loc.T("Stor.Open"), Style = DlgUi.StyleOf("DlgSmallButton"), HorizontalAlignment = HorizontalAlignment.Left };
+            storBtn.Click += (_, _) => openStorage(this);
+            Sections.Children.Add(Card(null, null, storBtn));
         }
 
         var cancel = DlgUi.Btn(Loc.T("Dlg.Cancel"), isCancel: true);
@@ -447,6 +485,7 @@ public sealed class SettingsDialog : Window
         {
             AutoStart = _autoStart.IsChecked == true;
             PcNotify = _pcNotify.IsChecked == true;
+            CheckUpdates = _checkUpdates.IsChecked == true;
             Lang = _langEn.IsChecked == true ? Loc.En : Loc.Vi;
             Theme = _thDark.IsChecked == true ? "dark" : _thLight.IsChecked == true ? "light" : "system";
             Accent = _accents.FirstOrDefault(r => r.IsChecked == true)?.Tag as string ?? "teal";
@@ -518,18 +557,111 @@ public sealed class SettingsDialog : Window
         pw.Children.Add(buttons);
 
         var checks = new StackPanel();
-        checks.Children.Add(_lkOn); checks.Children.Add(_lkStart); checks.Children.Add(_lkMin);
+        checks.Children.Add(_lkOn);
+        checks.Children.Add(OptionDesc("Lk.Enable.Desc", left: 28, bottom: 8));
+        checks.Children.Add(_lkStart);
+        checks.Children.Add(OptionDesc("Lk.OnStart.Desc", left: 28, bottom: 8));
+        checks.Children.Add(_lkMin);
+        checks.Children.Add(OptionDesc("Lk.OnMinimize.Desc", left: 28));
 
         var idleRow = new StackPanel { Orientation = Orientation.Horizontal };
         var t1 = DlgUi.Text(Loc.T("Lk.IdleBefore")); t1.VerticalAlignment = VerticalAlignment.Center;
         var t2 = DlgUi.Text(Loc.T("Lk.IdleAfter")); t2.VerticalAlignment = VerticalAlignment.Center;
         idleRow.Children.Add(t1); idleRow.Children.Add(_lkIdle); idleRow.Children.Add(t2);
+        var idleChoice = new StackPanel();
+        idleChoice.Children.Add(idleRow);
+        idleChoice.Children.Add(OptionDesc("Lk.Idle.Desc"));
 
-        var card = Card("", Loc.T("Lk.Title"), pw, checks, idleRow, Desc(
+        var card = Card("", Loc.T("Lk.Title"), pw, checks, idleChoice, Desc(
             Loc.T("Lk.Desc")));
         Refresh();
         if (focusLock) Loaded += (_, _) => { _lkSet.BringIntoView(); _lkSet.Focus(); };
         return card;
+    }
+
+    private Border BuildUpdateSection()
+    {
+        var choice = new StackPanel();
+        choice.Children.Add(_checkUpdates);
+        choice.Children.Add(OptionDesc("Upd.Enable.Desc", left: 28));
+
+        var checkBtn = new Button
+        {
+            Content = Loc.T("Upd.CheckNow"),
+            Style = DlgUi.StyleOf("DlgSmallButton"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var status = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+        };
+        DlgUi.Dyn(status, TextElement.ForegroundProperty, "Muted");
+
+        var checkRow = new Grid();
+        checkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        checkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        checkRow.Children.Add(checkBtn);
+        Grid.SetColumn(status, 1);
+        checkRow.Children.Add(status);
+
+        Closed += (_, _) =>
+        {
+            _updClosed = true;
+            try { _updCts?.Cancel(); } catch { }
+            _updCts?.Dispose();
+            _updCts = null;
+        };
+
+        checkBtn.Click += async (_, _) =>
+        {
+            checkBtn.IsEnabled = false;
+            status.Inlines.Clear();
+            DlgUi.Dyn(status, TextElement.ForegroundProperty, "Muted");
+            status.Inlines.Add(new Run(Loc.T("Upd.Checking")));
+
+            _updCts?.Dispose();
+            _updCts = new CancellationTokenSource();
+            var ct = _updCts.Token;
+
+            UpdateInfo? info = null;
+            try { info = await Task.Run(() => UpdateChecker.FetchLatestAsync(ct)); }
+            catch { info = null; }
+
+            if (_updClosed || ct.IsCancellationRequested) return;
+            checkBtn.IsEnabled = true;
+            status.Inlines.Clear();
+
+            if (info == null)
+            {
+                DlgUi.Dyn(status, TextElement.ForegroundProperty, "Warn");
+                status.Inlines.Add(new Run(Loc.T("Upd.Error")));
+            }
+            else if (UpdateCheck.IsNewer(info.Version, AppInfo.Version))
+            {
+                DlgUi.Dyn(status, TextElement.ForegroundProperty, "Fg");
+                status.Inlines.Add(new Run(Loc.F("Upd.Available", info.Version) + " · "));
+                var link = new Hyperlink(new Run(Loc.T("Upd.OpenPage"))) { NavigateUri = new Uri(info.PageUrl) };
+                link.SetResourceReference(TextElement.ForegroundProperty, "Acc");
+                link.RequestNavigate += (_, e) =>
+                {
+                    e.Handled = true;
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); }
+                    catch { /* khong mo duoc trinh duyet */ }
+                };
+                status.Inlines.Add(link);
+            }
+            else
+            {
+                DlgUi.Dyn(status, TextElement.ForegroundProperty, "Muted");
+                status.Inlines.Add(new Run(Loc.F("Upd.UpToDate", AppInfo.Version)));
+            }
+        };
+
+        return Card("\uE895", Loc.T("Upd.Title"), choice, checkRow);
     }
 }
 

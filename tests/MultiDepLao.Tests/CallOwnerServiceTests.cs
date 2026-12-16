@@ -17,6 +17,7 @@ public class CallOwnerServiceTests
         public bool PipeUp;
         public int InFlight, MaxInFlight;
         public bool PipeNeverAppears;
+        public InstanceState? ForceState;    // trang thai tra ve tu StartAsync (mac dinh Starting)
         public bool RefuseStopOf; public string? RefuseId;
 
         public bool AnyCallPipe() { lock (_l) return PipeUp; }
@@ -46,7 +47,7 @@ public class CallOwnerServiceTests
                     if (!PipeUp && !PipeNeverAppears) { PipeHolder = id; _ = Task.Delay(30).ContinueWith(_ => { lock (_l) { if (PipeHolder == id) PipeUp = true; } }); }
                 }
                 await Task.Delay(20, ct);
-                return new(id, InstanceState.Starting, 1, null);
+                return new(id, ForceState ?? InstanceState.Starting, 1, null);
             }
             finally { Interlocked.Decrement(ref InFlight); }
         }
@@ -95,6 +96,60 @@ public class CallOwnerServiceTests
         Assert.Equal(new CallOwnerState(CallOwnerKind.Known, "b"), c.Svc.GetState());
         await c.Svc.StartAsync("a");   // da co pipe: khong doi chu
         Assert.Equal("b", c.Svc.ActualOwnerId);
+    }
+
+    [Theory]
+    [InlineData(InstanceState.Stopped)]
+    [InlineData(InstanceState.Error)]
+    public async Task Start_ReturnsStoppedOrError_DoesNotWaitForPipe(InstanceState forced)
+    {
+        using var c = new Ctx();
+        c.W.PipeNeverAppears = true; c.W.ForceState = forced;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var st = await c.Svc.StartAsync("a");
+        Assert.Equal(forced, st.State);
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"cho pipe {sw.ElapsedMilliseconds} ms");   // PipeAppearTimeout = 2 s
+        Assert.Null(c.Svc.ActualOwnerId);
+    }
+
+    [Fact]
+    public async Task Sleep_WhileWaitingForPipe_StopsWaitingEarly()
+    {
+        using var c = new Ctx();
+        c.W.PipeNeverAppears = true;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var start = c.Svc.StartAsync("a");
+        await Task.Delay(150);
+        await c.W.StopAsync("a");   // nguoi dung Ngu giua luc cho pipe
+        await start;
+        Assert.True(sw.ElapsedMilliseconds < 1500, $"cho pipe {sw.ElapsedMilliseconds} ms");   // PipeAppearTimeout = 2 s
+        Assert.Null(c.Svc.ActualOwnerId);
+    }
+
+    [Fact]
+    public async Task PipeAppearsAfterStopped_DuringWait_DoesNotClaimOwner()
+    {
+        using var c = new Ctx();
+        c.W.PipeNeverAppears = true;
+        var start = c.Svc.StartAsync("a");
+        await Task.Delay(100);
+        await c.W.StopAsync("a");           // a da dung trong luc cho pipe
+        c.W.PipeHolder = "EXT";
+        c.W.PipeUp = true;                  // pipe ngoai xuat hien trong cung slice WaitAsync
+        await start;
+        Assert.Null(c.Svc.ActualOwnerId);
+        Assert.Null(c.Profiles.Config.CallOwnerId);
+        Assert.Equal(CallOwnerKind.External, c.Svc.GetState().Kind);
+    }
+
+    [Fact]
+    public async Task Start_Starting_StillWaitsForPipe()
+    {
+        using var c = new Ctx();
+        c.W.PipeNeverAppears = true;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await c.Svc.StartAsync("a");
+        Assert.True(sw.ElapsedMilliseconds >= 1800);
     }
 
     [Fact]

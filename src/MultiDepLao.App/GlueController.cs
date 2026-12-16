@@ -26,18 +26,41 @@ public sealed class GlueController
         public bool Settling;          // dang khoi dong: giu cua so Zalo ngoai man hinh cho den khi on dinh
         public DateTime SettleStart;   // UTC, luc gan lan dau
         public DateTime LastChange;    // UTC, lan cuoi Zalo tu doi style / tu hien / doi cua so
+        public DateTime Created = DateTime.UtcNow;
+        public int StyleChanges;       // so lan Zalo tu doi style trong luc Settling
+        public long FirstStyle;        // style sau lan doi dau tien
+        public int ShowEvents;         // so lan Zalo tu hien cua so trong luc Settling (chan doan)
     }
 
     private static void Changed(Slot s) { if (s.Settling) s.LastChange = DateTime.UtcNow; }
 
+    // Kiem on dinh ~200 ms khi co Slot dang Settling (luat theo su kien, Core/StartupSettle).
+    private System.Windows.Threading.DispatcherTimer? _settleTimer;
+    private void ArmSettleTimer()
+    {
+        _settleTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _settleTimer.Tick -= SettleTimerTick;
+        _settleTimer.Tick += SettleTimerTick;
+        if (!_settleTimer.IsEnabled) _settleTimer.Start();
+    }
+    private void SettleTimerTick(object? sender, EventArgs e)
+    {
+        var vms = _slots.Values.Where(x => x.Settling).Select(x => x.Vm).ToList();
+        if (vms.Count == 0 || _closing) { _settleTimer?.Stop(); return; }
+        Tick(vms);
+    }
+
     private void UpdateSettle(Slot s)
     {
-        if (!s.Settling || s.Glue is not { IsAttached: true }) return;
-        if (!StartupSettle.IsSettled(s.SettleStart, s.LastChange, DateTime.UtcNow)) return;
+        if (!s.Settling) return;
+        var now = DateTime.UtcNow;
+        var r = StartupSettle.Evaluate(s.Created, s.SettleStart, s.LastChange, s.StyleChanges, s.FirstStyle, now);
+        if (!r.Settled) return;
         s.Settling = false;
         s.Vm.Opening = false;
-        s.Vm.HasWindow = true;
-        _log.Info($"[{s.Vm.Id}] [glue] khoi dong on dinh sau {(int)(DateTime.UtcNow - s.SettleStart).TotalMilliseconds} ms -> dua vao vung hien thi");
+        if (s.Glue is { IsAttached: true }) s.Vm.HasWindow = true;
+        var since = s.SettleStart == default ? -1 : (int)(now - s.SettleStart).TotalMilliseconds;
+        _log.Info($"[{s.Vm.Id}] [glue] khoi dong on dinh sau {since} ms (tu slot {(int)(now - s.Created).TotalMilliseconds} ms) loai={StartupSettle.KindName(r.Kind)} doi-style={s.StyleChanges} het-tran={(r.Capped ? "co" : "khong")} ly-do={r.Reason} thu-nho={(Minimized ? "co" : "khong")} zalo-tu-hien={s.ShowEvents} park-gop={s.Glue?.ParkDeduped ?? 0} -> dua vao vung hien thi");
     }
 
     private readonly Window _window;
@@ -67,8 +90,12 @@ public sealed class GlueController
 
     private bool Minimized => _window.WindowState == WindowState.Minimized;
     private IntPtr HostHwnd => new WindowInteropHelper(_window).Handle;
-    private bool DesiredHidden(string id) => _overlay > 0 || Selected == null || !Selected.Id.Equals(id, StringComparison.OrdinalIgnoreCase)
-        || (_slots.TryGetValue(id, out var sl) && sl.Settling);
+    private bool DesiredHidden(string id)
+    {
+        bool has = _slots.TryGetValue(id, out var sl);
+        return GluePolicy.WantHidden(_overlay > 0, Selected != null && Selected.Id.Equals(id, StringComparison.OrdinalIgnoreCase),
+            has && sl!.Settling, has && sl!.Vm.State == InstanceState.Stopping);
+    }
 
     /// <summary>Chuoi trang thai cua so chinh Zalo cua tai khoan (visible/foreground/rect), cho log chan doan.</summary>
     public string MainWindowState(string id)
@@ -121,6 +148,13 @@ public sealed class GlueController
         foreach (var s in _slots.Values) { s.Glue?.ShowAfterLock(); Reconcile(s, rect); }
     }
 
+    /// <summary>Dua cua so cua tai khoan ve dung trang thai an/hien ngay (vd vua chuyen sang Stopping).</summary>
+    public void Reconcile(string id)
+    {
+        if (_closing || !_slots.TryGetValue(id, out var s)) return;
+        try { Reconcile(s, PanelScreenRect()); } catch (Exception ex) { _log.Error($"[{id}] reconcile loi: {ex.Message}"); }
+    }
+
     private void ReconcileSelected()
     {
         if (Selected != null && _slots.TryGetValue(Selected.Id, out var s)) Reconcile(s, PanelScreenRect());
@@ -143,6 +177,8 @@ public sealed class GlueController
         // (owned, luon tren app) se che mat hop thoai modal cua app -> app trong nhu bi do (loi 2026-11-17 15:43).
         else if (want && IsWindow(g.Hwnd) && IsWindowVisible(g.Hwnd))
         {
+            // Luon an lai NGAY, ke ca khi cua so dang o ngoai man hinh: cua so dang HIEN thi Zalo/Chromium tu keo vao man hinh gan
+            // nhat (thu that 2026-12-14 20:20: keo ve x=-1920, man hinh trai -> nguoi dung thay nhay). Cua so an thi khong bi keo.
             var click = PopupClickAt?.Invoke(s.Vm.Id);
             bool sw = GluePolicy.ShouldSwitchOnPopupClick(DateTime.UtcNow, click, _locked, OverlayActive, false);
             var diag = PopupDiag?.Invoke(s.Vm.Id);
@@ -186,6 +222,11 @@ public sealed class GlueController
     public void HostMinimized(bool minimized)
     {
         foreach (var s in _slots.Values) s.Glue?.HostMinimized(minimized);
+        if (!minimized)
+        {
+            var rr = PanelScreenRect();   // cua so gan luc thu nho co the dang UserHidden: dua ve dung trang thai mong muon
+            if (rr != null) foreach (var s in _slots.Values) Reconcile(s, rr);
+        }
         if (!minimized) { SyncSelected(true); VerifyShownAfterRestore(80); VerifyShownAfterRestore(400); }
     }
 
@@ -254,15 +295,16 @@ public sealed class GlueController
             if (!alive || vm.Pid is not int pid) { Drop(vm.Id, "tai khoan khong con chay"); continue; }
             _slots.TryGetValue(vm.Id, out var s);
             if (s != null && s.Pid != (uint)pid) { Drop(vm.Id, "doi pid"); s = null; }
-            if (vm.State == InstanceState.Stopping || Minimized) { if (s != null) Reconcile(s, null); continue; }
+            if (s != null) UpdateSettle(s);   // tran cung kiem ca khi thu nho / chua gan
+            if (vm.State == InstanceState.Stopping) { if (s != null) Reconcile(s, null); continue; }
             if (s == null)
             {
                 s = new Slot { Vm = vm, Pid = (uint)pid, Settling = vm.State == InstanceState.Starting && !vm.IsWeb };
                 s.LastChange = DateTime.UtcNow;
                 _slots[vm.Id] = s;
-                if (s.Settling) vm.Opening = true;
+                if (s.Settling) { vm.Opening = true; ArmSettleTimer(); }
             }
-            try { EnsureWindow(s); UpdateSettle(s); Reconcile(s, PanelScreenRect()); }
+            try { EnsureWindow(s); UpdateSettle(s); Reconcile(s, PanelScreenRect()); }   // thu nho: PanelScreenRect=null -> chi an
             catch (Exception ex) { _log.Error($"[{vm.Id}] tick loi: {ex.GetType().Name}: {ex.Message}"); }
         }
     }
@@ -273,7 +315,7 @@ public sealed class GlueController
     /// </summary>
     public void FastTick(IReadOnlyList<AccountViewModel> accounts)
     {
-        if (_closing || Minimized) return;
+        if (_closing) return;
         List<AccountViewModel>? want = null;
         foreach (var vm in accounts)
         {
@@ -297,6 +339,7 @@ public sealed class GlueController
             if (cur.StyleTampered())
             {
                 Changed(s);
+                if (s.Settling && ++s.StyleChanges == 1) s.FirstStyle = Style(cur.Hwnd);
                 s.Keep = cur.Forget($"Zalo tu doi style -> {Hex(Style(cur.Hwnd))}, gan lai");
                 s.Vm.HasWindow = false;
             }
@@ -339,6 +382,7 @@ public sealed class GlueController
             s.Watcher.TargetShown += () =>
             {
                 Changed(s);
+                if (s.Settling) s.ShowEvents++;
                 if (_locked) s.Glue?.HideForLock();
                 else if (s.Glue is { IsAttached: true } && (DesiredHidden(s.Vm.Id) || Minimized)) Reconcile(s, null);
             };
@@ -346,6 +390,8 @@ public sealed class GlueController
             s.Trailing.Tick += (_, _) =>
             {
                 s.Trailing.Stop();
+                // Cua so dang an: kiem tra tre (khong force: neu vua co lenh Park moi con cho thi hen lai, khong Park trung; het 300 ms thi Park)
+                if (s.Glue is { IsAttached: true, UserHidden: true } hg) { try { if (hg.KeepParked()) s.Trailing.Start(); } catch (Exception ex) { _log.Error($"[{s.Vm.Id}] trailing park loi: {ex.Message}"); } return; }
                 var r = PanelScreenRect();
                 if (r != null) try { s.Glue?.Enforce(r.Value, Minimized, true); s.Glue?.Nudge(r.Value); } catch (Exception ex) { _log.Error($"[{s.Vm.Id}] trailing loi: {ex.Message}"); }
             };
@@ -353,7 +399,7 @@ public sealed class GlueController
             void ArmTrailing() { s.Trailing.Stop(); s.Trailing.Start(); }
             s.Watcher.TargetLocationChanged += () =>
             {
-                if (s.Glue is { IsAttached: true, UserHidden: true } pg) { pg.KeepParked(); return; }
+                if (s.Glue is { IsAttached: true, UserHidden: true } pg) { if (pg.KeepParked()) ArmTrailing(); return; }
                 var r = PanelScreenRect();
                 if (r == null || s.Glue is not { IsAttached: true }) return;
                 s.Glue.OnLocationChanged(r.Value, Minimized);
@@ -384,10 +430,14 @@ public sealed class GlueController
     private void TryAttach(Slot s)
     {
         var g = s.Glue; var rect = PanelScreenRect();
+        bool min = Minimized;
+        // Host thu nho: van gan, nhung o trang thai an (do ngoai man hinh) de cua so Zalo khong lo ra.
+        if (rect == null && min) rect = GluePolicy.MinimizedAttachRect(_lastRect, NormalRect(HostHwnd));
         if (g == null || rect == null) return;
         var keep = s.Keep; s.Keep = null;
         g.UseToolWindow = true;
-        g.Attach(HostHwnd, rect.Value, DesiredHidden(s.Vm.Id), keep?.rect, keep?.visible);
+        g.Attach(HostHwnd, rect.Value, min || DesiredHidden(s.Vm.Id), keep?.rect, keep?.visible);
+        if (min) { g.HostMinimized(true); _log.Info($"[{s.Vm.Id}] [glue] gan khi app thu nho (an)"); }
         if (_locked) g.HideForLock();
         s.Vm.HasWindow = g.IsAttached && !s.Settling;
         if (g.PendingNudge && s.Trailing != null) { s.Trailing.Stop(); s.Trailing.Start(); }
@@ -422,12 +472,13 @@ public sealed class GlueController
     }
 
     /// <summary>Ngung gan/sap xep nhung CHUA tra cua so (cua so van gan + do ngoai man hinh). Dung khi sap tat Zalo.</summary>
-    public void BeginClosing() => _closing = true;
+    public void BeginClosing() { _closing = true; _settleTimer?.Stop(); }
 
     /// <summary>Tra moi cua so Zalo ve nguyen trang va ngung dan. Idempotent.</summary>
     public void RestoreAll(string reason)
     {
         _closing = true;
+        _settleTimer?.Stop();
         foreach (var id in _slots.Keys.ToList()) Drop(id, reason);
     }
 }

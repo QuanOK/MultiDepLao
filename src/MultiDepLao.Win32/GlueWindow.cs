@@ -165,9 +165,9 @@ public sealed class GlueWindow
 
             if (IsWindowVisible(Hwnd)) ShowWindowAsync(Hwnd, SW_HIDE); // taskbar/Alt-Tab danh gia lai
             var target = TargetFor(panelScreen);
-            if (hidden) target = ParkTarget(target.Width, target.Height);
+            if (hidden) { target = ParkTarget(target.Width, target.Height); MarkParkIssued(Rect(Hwnd)); }
             Place(target, SWP_FRAMECHANGED);
-            if (!hidden && !Locked) { ShowWindowAsync(Hwnd, SW_SHOWNA); if (!IsFixed) PendingNudge = true; }
+            if (!hidden && !Locked) { _showIssuedTick = Environment.TickCount64; ShowWindowAsync(Hwnd, SW_SHOWNA); if (!IsFixed) PendingNudge = true; }
             _log($"[glue] gan xong{(hidden ? " (an)" : "")}{(Locked ? " (khoa)" : "")}. {Describe()}");
             return true;
         }
@@ -267,7 +267,9 @@ public sealed class GlueWindow
         {
             if (!Guard("SetHidden")) return;
             UserHidden = hidden;
-            ShowWindowAsync(Hwnd, hidden || Locked ? SW_HIDE : SW_SHOWNA);
+            // Host dang thu nho: khong hien (HostMinimized(false) se hien khi khoi phuc, neu !UserHidden).
+            if (!(hidden || Locked || _hostHidden)) _showIssuedTick = Environment.TickCount64;
+            ShowWindowAsync(Hwnd, hidden || Locked || _hostHidden ? SW_HIDE : SW_SHOWNA);
             if (hidden && IsAttached) Park();
         }
     }
@@ -287,27 +289,42 @@ public sealed class GlueWindow
         var r = Rect(Hwnd);
         var t = ParkTarget(r.Width, r.Height);
         if (t.Left == r.Left && t.Top == r.Top && t.Width == r.Width) return;
+        MarkParkIssued(r);
         SetWindowPos(Hwnd, IntPtr.Zero, t.Left, t.Top, t.Width, t.Height, SyncFlags);
     }
 
+    // Park dung SWP_ASYNCWINDOWPOS: ngay sau do Rect() van tra rect cu, va chinh lenh Park (cung Place trong Attach) bao
+    // TargetLocationChanged -> KeepParked doc rect cu, tuong Zalo vua tu di chuyen -> Park lai + log "[park]" (Phase 5 3b: 3 lan
+    // lien tiep trong ~6 ms). Nho rect luc phat lenh de nhan ra lenh van dang cho.
+    private long _showIssuedTick;   // luc phat lenh ShowWindowAsync(SW_SHOWNA) gan nhat (EnsureShown khong coi la Zalo tu an)
+    private RECT _lastParkFrom;
+    private long _lastParkTick;
+    private void MarkParkIssued(RECT from) { _lastParkFrom = from; _lastParkTick = Environment.TickCount64; }
+
     /// <summary>
     /// Zalo (dang bi ta an) tu di chuyen cua so vao man hinh (khoi phuc vi tri luu, cua so dang nhap...): dua ra ngoai ngay,
-    /// truoc khi no ShowWindow. Goi tu WinEventWatcher.TargetLocationChanged.
+    /// truoc khi no ShowWindow. Goi tu WinEventWatcher.TargetLocationChanged. force=true: bo qua kiem tra "lenh dang cho"
+    /// (kiem tra tre sau su kien cuoi). Tra ve true neu bo qua vi lenh Park truoc do van dang cho (nguoi goi nen kiem lai tre).
     /// </summary>
-    public void KeepParked()
+    public bool KeepParked(bool force = false)
     {
         lock (_lock)
         {
-            if (!IsAttached || !UserHidden || !IsWindow(Hwnd) || IsIconic(Hwnd) || PidOf(Hwnd) != Pid) return;
+            if (!IsAttached || !UserHidden || !IsWindow(Hwnd) || IsIconic(Hwnd) || PidOf(Hwnd) != Pid) return false;
             var r = Rect(Hwnd);
-            if (MonitorFromRect(ref r, 0) == IntPtr.Zero) return; // da o ngoai man hinh
+            if (MonitorFromRect(ref r, 0) == IntPtr.Zero) return false; // da o ngoai man hinh
+            // Cua so dang HIEN ma nam trong man hinh: Park ngay, khong cho.
+            if (!force && !IsWindowVisible(Hwnd) && GluePolicy.ParkStillPending(r, _lastParkFrom, Environment.TickCount64 - _lastParkTick)) { ParkDeduped++; return true; }
             _log($"[park] Zalo tu dua cua so an vao man hinh {r} -> dua ra ngoai (lan {++ParkedAgain})");
             Park();
+            return false;
         }
     }
 
     /// <summary>So lan phai dua lai ra ngoai man hinh sau khi Zalo tu di chuyen vao (chan doan).</summary>
     public int ParkedAgain { get; private set; }
+    /// <summary>So su kien bo qua vi lenh Park truoc do van dang cho (chan doan).</summary>
+    public int ParkDeduped { get; private set; }
 
     private int ParkWidthPx() => GluePolicy.ParkWidthPx(ParkWidthDip, GetDpiForWindow(Hwnd));
 
@@ -319,9 +336,12 @@ public sealed class GlueWindow
             if (!IsAttached || UserHidden || _hostHidden || Locked || !Guard("EnsureShown")) return false;
             bool iconic = IsIconic(Hwnd), vis = IsWindowVisible(Hwnd);
             if (!iconic && vis) return false;
+            // Lenh hien (ShowWindowAsync) vua phat ra o Attach/SetHidden/HostMinimized con dang cho -> chua phai Zalo tu an.
+            if (!iconic && GluePolicy.CommandPending(Environment.TickCount64 - _showIssuedTick)) return false;
             _log($"[glue] Zalo bi {(iconic ? "minimized" : "an")} -> hien lai");
             if (iconic) ShowWindowAsync(Hwnd, SW_RESTORE);
             Place(TargetFor(panelScreen), SWP_FRAMECHANGED);
+            _showIssuedTick = Environment.TickCount64;
             ShowWindowAsync(Hwnd, SW_SHOWNA);
             return true;
         }
@@ -335,7 +355,7 @@ public sealed class GlueWindow
             if (!IsAttached || !Guard("HostMinimized")) return;
             _hostHidden = minimized;
             if (minimized) ShowWindowAsync(Hwnd, SW_HIDE);
-            else if (!UserHidden && !Locked) ShowWindowAsync(Hwnd, SW_SHOWNA);
+            else if (!UserHidden && !Locked) { _showIssuedTick = Environment.TickCount64; ShowWindowAsync(Hwnd, SW_SHOWNA); }
         }
     }
 
@@ -357,6 +377,7 @@ public sealed class GlueWindow
         {
             Locked = false;
             if (!IsAttached || UserHidden || _hostHidden || !Guard("ShowAfterLock")) return;
+            _showIssuedTick = Environment.TickCount64;
             ShowWindowAsync(Hwnd, SW_SHOWNA);
         }
     }

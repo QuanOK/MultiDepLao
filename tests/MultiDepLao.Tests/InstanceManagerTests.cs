@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using MultiDepLao.Core;
 
 namespace MultiDepLao.Tests;
@@ -23,7 +23,7 @@ public class InstanceManagerTests
                 new InstanceManagerOptions
                 {
                     ExeName = exeName, Arguments = "/c ping -n 40 127.0.0.1 >nul", ExeResolver = _ => Task.FromResult(Exe),
-                    ReadyAfter = TimeSpan.FromMilliseconds(300), GraceTimeout = TimeSpan.FromMilliseconds(300),
+                    ReadyAfter = TimeSpan.FromMilliseconds(300), GraceTimeout = TimeSpan.FromMilliseconds(300), SuccessorWindow = TimeSpan.Zero,
                 }, null, closer);
             m.StateChanged += Events.Add;
             return m;

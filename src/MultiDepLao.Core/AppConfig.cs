@@ -79,6 +79,9 @@ public sealed class AppConfig
     /// <summary>Chieu rong sidebar khi mo rong (DIP). null = mac dinh.</summary>
     public double? SidebarWidth { get; set; }
 
+    /// <summary>Vi tri/kich thuoc/phong to cua cua so chinh (pixel thiet bi, xem <see cref="WindowConfig"/>); null = chua luu.</summary>
+    public WindowConfig? Window { get; set; }
+
     private string _theme = "system";
     /// <summary>"system" | "light" | "dark"; gia tri la -> "system".</summary>
     public string Theme { get => _theme; set => _theme = NormalizeTheme(value); }
@@ -118,6 +121,12 @@ public sealed class AppConfig
     public bool PcPrivateNotify { get; set; }
     /// <summary>Phien ban app lan cuoi da hien "Co gi moi"; null = chua tung ghi.</summary>
     public string? LastSeenVersion { get; set; }
+    /// <summary>Tu kiem tra ban moi tren GitHub Releases moi ngay mot lan (mac dinh tat).</summary>
+    public bool CheckUpdates { get; set; }
+    /// <summary>Thoi diem UTC lan kiem tra ban moi thanh cong gan nhat.</summary>
+    public DateTime? UpdateLastCheckUtc { get; set; }
+    /// <summary>Phien ban app ma nguoi dung da bam "An" banner bao cap nhat.</summary>
+    public string? UpdateDismissedVersion { get; set; }
 }
 
 public sealed class ConfigStore

@@ -28,6 +28,22 @@ public static class ReleaseNotes
     // Ghi van tat: 1 dong / thay doi, chi nhung gi nguoi dung thay duoc. Viec nho gop thanh "Sua loi nho, cai thien giao dien".
     public static IReadOnlyList<ReleaseNote> All { get; } = new[]
     {
+        new ReleaseNote("0.4.9", "2026-12-16", new[]
+        {
+            F("Zalo tự khởi động lại không còn bị app mất dấu (cửa sổ trôi ra ngoài, tốn RAM); bật lại tài khoản không còn bị thoát ngay.",
+              "When Zalo restarts itself the app keeps track of it (no stray window, no wasted RAM); turning an account back on no longer quits at once."),
+            C("Mở tài khoản nhanh hơn (thường ~7 s thay vì ~12 s, màn QR ~3 s); hết các lần chờ rất lâu.",
+              "Accounts open faster (usually ~7 s instead of ~12 s, QR screen ~3 s); no more very long waits."),
+            F("Ít nháy cửa sổ khi bật tài khoản; thu nhỏ app lúc đang bật không còn lộ Zalo ra ngoài; chuột phải không đổi tài khoản đang xem.",
+              "Less window flicker when starting an account; minimizing while starting no longer shows Zalo outside; right-click no longer switches the account."),
+            N("App nhớ vị trí, kích thước và trạng thái phóng to của cửa sổ.", "The app remembers its window position, size and maximized state."),
+            N("Chấm đỏ trên biểu tượng ở khay hệ thống khi có tin chưa đọc.", "Red dot on the tray icon when there are unread messages."),
+            N("Cài đặt → Dung lượng: xem mỗi tài khoản tốn bao nhiêu ổ đĩa và dọn phần thừa an toàn.",
+              "Settings → Storage: see disk use per account and safely clean up leftovers."),
+            N("Tùy chọn báo khi có bản mới (mặc định tắt; khi bật chỉ hỏi github.com mỗi ngày một lần, không tự tải hay cài).",
+              "Optional new-version notice (off by default; when on it only asks github.com once a day, never downloads or installs)."),
+            C("Mỗi tùy chọn trong Cài đặt có một dòng giải thích ngắn.", "Every option in Settings has a short explanation."),
+        }),
         new ReleaseNote("0.4.8", "2026-11-23", new[]
         {
             N("Mã nguồn mở (GPL-3.0). Chỉ tải bản chính thức ở github.com/QuanOK/MultiDepLao (xem Giới thiệu).",

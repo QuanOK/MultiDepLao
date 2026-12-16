@@ -120,9 +120,9 @@ public sealed class CallOwnerService
     {
         bool noPipe = !_probe.AnyCallPipe();
         var st = await _ctl.StartAsync(id, ct);
-        if (noPipe && st.State is not InstanceState.Error)
+        if (noPipe && (st.State is InstanceState.Starting or InstanceState.Running))
         {
-            if (await _probe.WaitAsync(true, _opt.PipeAppearTimeout, ct))
+            if (await WaitPipeWhileRunningAsync(id, ct))
             {
                 _actual = id;
                 if (_profiles.Config.CallOwnerId == null) _profiles.SetCallOwner(id);
@@ -131,6 +131,21 @@ public sealed class CallOwnerService
             else _log.Warn($"{id}: pipe cuoc goi khong xuat hien sau khi khoi dong");
         }
         return st;
+    }
+
+    /// <summary>Doi pipe cuoc goi xuat hien, toi da PipeAppearTimeout; thoi som neu id khong con chay (nguoi dung Ngu giua chung)
+    /// de khong giu _lock/_starting toi het tran.</summary>
+    private async Task<bool> WaitPipeWhileRunningAsync(string id, CancellationToken ct)
+    {
+        var end = DateTime.UtcNow + _opt.PipeAppearTimeout;
+        while (true)
+        {
+            var left = end - DateTime.UtcNow;
+            if (left <= TimeSpan.Zero) return false;
+            var slice = left < TimeSpan.FromMilliseconds(500) ? left : TimeSpan.FromMilliseconds(500);
+            if (await _probe.WaitAsync(true, slice, ct)) return _ctl.IsRunning(id);
+            if (!_ctl.IsRunning(id)) { _log.Info($"{id}: khong con chay, thoi cho pipe cuoc goi"); return false; }
+        }
     }
 
     /// <summary>Mo app: bat tai khoan goi dien truoc (neu co AutoStart nao), roi cac tai khoan AutoStart con lai.</summary>
@@ -234,7 +249,7 @@ public sealed class CallOwnerService
             _actual = null;
             Say("khoi dong tai khoan dich");
             var st = await _ctl.StartAsync(targetId, ct);
-            bool got = st.State is not InstanceState.Error && await _probe.WaitAsync(true, _opt.PipeAppearTimeout, ct);
+            bool got = (st.State is InstanceState.Starting or InstanceState.Running) && await WaitPipeWhileRunningAsync(targetId, ct);
             if (got) { _actual = targetId; _profiles.SetCallOwner(targetId); }
 
             // 4. Mo lai cac instance da tat

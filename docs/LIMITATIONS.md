@@ -23,7 +23,11 @@
   Nếu Zalo đổi giao diện, chấm có thể ngừng chạy; tắt bằng `"unreadBadge": false` trong `config.json`.
 - [S] "Thông báo kín" (Cài đặt): trễ ~4–6 s, ~30 s đầu sau khi tài khoản chạy không báo; nên tắt thông báo của Zalo trong
   Windows để không bị báo trùng.
-- [S] Zalo tự cập nhật: app theo dõi bản cài gốc, tạo bản sao mới ở nền và đánh dấu ⟳ tài khoản chạy bản cũ.
+- [S] Zalo tự cập nhật: app theo dõi bản cài gốc, tạo bản sao mới ở nền và đánh dấu ⟳ tài khoản chạy bản cũ. Khi Zalo bên
+  trong app hiện hộp "Cập nhật phiên bản mới", nên bấm "Để sau" và cập nhật Zalo cài trên máy như bình thường.
+- [V] Bật tài khoản: thường ~7 s (đã đăng nhập) hoặc ~3 s (màn QR) mới đưa cửa sổ vào vùng hiển thị; tối đa ~20 s. Thu nhỏ
+  app trong lúc bật có thể thoáng thấy một popup nhỏ của Zalo.
+- [V] Chuột phải vào tài khoản chỉ mở menu, không chuyển tài khoản đang xem.
 - [V] Từ 0.4.8 app chỉ chạy Zalo.exe có chữ ký số hợp lệ của VNG. Nếu Zalo đổi tên nhà phát hành trên chữ ký, tài khoản
   PC sẽ báo lỗi cho tới khi app được cập nhật.
 
@@ -46,4 +50,8 @@
 - Chỉ Windows 10/11 x64. Chỉ chạy một Multi DépLào tại một thời điểm.
 - Bản portable trong thư mục không ghi được (Program Files) thì báo lỗi và thoát.
 - Lần đầu mở sau khi giải nén/cài có thể mất 20–30 s (Windows quét exe lớn); các lần sau ~1–2 s.
+- Vị trí/kích thước cửa sổ app được nhớ; chưa thử kỹ với thanh tác vụ đặt trên/trái hay nhiều màn hình khác DPI.
+- "Báo khi có bản mới" mặc định tắt; khi bật, app kết nối github.com mỗi ngày một lần, chỉ báo và mở trang tải.
+- Cài đặt → Dung lượng chỉ dọn phần thừa của chính app (tài khoản đã xóa, bản sao Zalo cũ, log cũ); không dọn tài khoản
+  đang có hay đang chạy.
 - Giao diện English: một số lý do lỗi kỹ thuật vẫn hiện tiếng Việt không dấu; log luôn tiếng Việt không dấu.

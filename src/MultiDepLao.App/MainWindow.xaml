@@ -54,6 +54,21 @@
                             <TextBlock x:Name="SleepNote" Grid.Column="1" Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="8,0,0,0" Visibility="Collapsed"/>
                         </Grid>
                     </Border>
+                    <Border x:Name="AppUpdateBanner" Style="{StaticResource Banner}" Background="{DynamicResource Cont}" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="13" Foreground="{DynamicResource Acc}" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                <TextBlock x:Name="AppUpdateText" Foreground="{DynamicResource Fg}" FontSize="11.5" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Button x:Name="AppUpdateOpenButton" Content="{DynamicResource S.Upd.OpenPage}" Style="{StaticResource DlgSmallButton}"
+                                            Height="24" Padding="8,0" FontSize="11.5" Margin="0,0,6,2" Click="AppUpdateOpen_Click"/>
+                                    <Button x:Name="AppUpdateDismissButton" Content="{DynamicResource S.Upd.Dismiss}" Style="{StaticResource DlgSmallButton}"
+                                            Height="24" Padding="8,0" FontSize="11.5" Margin="0,0,0,2" Click="AppUpdateDismiss_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                     <!-- The RAM: vong chia mau + chu thich -->
                     <Border CornerRadius="12" Padding="10" Background="{DynamicResource Cont}" Margin="0,0,0,8">
                         <Grid>

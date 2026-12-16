@@ -5,6 +5,31 @@ namespace MultiDepLao.Tests;
 
 public class TrayLogicTests
 {
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public void NeedsUpdate_OnlyOnChange(bool shown, bool wanted, bool expected)
+        => Assert.Equal(expected, TrayLogic.NeedsUpdate(shown, wanted));
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(20)]
+    [InlineData(24)]
+    [InlineData(32)]
+    public void BadgeGeometry_StaysInsideTopRight(int size)
+    {
+        var g = TrayLogic.BadgeGeometry(size);
+        Assert.True(g.Cx > size / 2.0);
+        Assert.True(g.Cy < size / 2.0);
+        // Radius = ban kinh ngoai (da gom vien) -> cham nam tron trong khung
+        Assert.True(g.Cx + g.Radius <= size + 0.001);
+        Assert.True(g.Cy - g.Radius >= -0.001);
+        Assert.True(g.Radius > g.Border);   // con ban kinh ve (Radius - Border/2) duong
+        Assert.True(g.Border >= 1);
+    }
+
     [Fact]
     public void ClampTip_cat_o_63()
     {

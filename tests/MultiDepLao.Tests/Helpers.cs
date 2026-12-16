@@ -1,4 +1,4 @@
-﻿using MultiDepLao.Core;
+using MultiDepLao.Core;
 
 namespace MultiDepLao.Tests;
 
@@ -17,4 +17,6 @@ public sealed class FakeProbe : IProcessProbe
     public List<int> Killed { get; } = new();
     public ProcessInfo? Get(int pid) => Procs.TryGetValue(pid, out var p) ? p : null;
     public void KillTree(int pid) { Killed.Add(pid); Procs.Remove(pid); }
+    public IReadOnlyList<ProcessInfo> ListByName(string exeName, Func<string, bool> exeFilter) =>
+        Procs.Values.Where(p => string.Equals(p.Name, exeName, StringComparison.OrdinalIgnoreCase) && p.ExePath != null && exeFilter(p.ExePath)).ToList();
 }

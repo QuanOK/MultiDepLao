@@ -201,24 +201,38 @@ public static class Strings
         A("Set.ThemeSystem", "Theo Windows", "Follow Windows");
         A("Set.ThemeLight", "Sáng", "Light");
         A("Set.ThemeDark", "Tối", "Dark");
+        A("Set.Theme.Desc", "Đổi giao diện sáng/tối của Multi DépLào ngay khi lưu; không đổi giao diện bên trong Zalo.",
+            "Changes Multi DépLào's light/dark theme on save; doesn't change Zalo's own theme.");
         A("Set.Accent", "Màu chủ đạo", "Accent color");
         A("Set.AccentTeal", "Xanh lục", "Green");
         A("Set.AccentBlue", "Xanh dương", "Blue");
         A("Set.AccentViolet", "Tím", "Purple");
         A("Set.AccentAmber", "Cam đất", "Orange");
+        A("Set.Accent.Desc", "Đổi màu nhấn cho nút chính, viền tài khoản đang chọn và tiêu đề mục sau khi lưu.",
+            "Changes the highlight color for primary buttons, selected account border and headings on save.");
         A("Set.Language", "Ngôn ngữ / Language", "Ngôn ngữ / Language");
+        A("Set.Language.Desc", "Đổi ngôn ngữ giao diện Multi DépLào ngay khi lưu, không cần mở lại app; không đổi ngôn ngữ Zalo.",
+            "Switches Multi DépLào's UI language on save without restarting; doesn't change Zalo's language.");
         A("Set.MaxTitle", "Số tài khoản chạy cùng lúc tối đa", "Max accounts running at once");
         A("Set.MaxAuto", "Tự động (hiện {0})", "Automatic (now {0})");
+        A("Set.MaxAuto.Desc", "Tự tính giới hạn Zalo PC theo RAM máy; khi bật vượt mức sẽ tự cho ngủ tài khoản lâu không dùng.",
+            "Calculates the Zalo PC limit from system RAM; starting more auto-sleeps the least-used account.");
         A("Set.MaxManual", "Nhập số:", "Enter number:");
+        A("Set.MaxManual.Desc", "Đặt giới hạn tài khoản Zalo PC chạy cùng lúc (tối thiểu 1); vượt mức sẽ cho ngủ bớt hoặc hỏi xác nhận.",
+            "Sets a custom Zalo PC limit (at least 1); exceeding it sleeps an unused account or asks to confirm.");
         A("Set.MaxDesc", "Mỗi tài khoản đã đăng nhập tốn khoảng 1,1–1,6 GB RAM. Giảm giới hạn không tắt ngay tài khoản đang chạy, chỉ áp dụng từ lần bật kế tiếp.",
             "Each logged-in account uses about 1.1-1.6 GB of RAM. Lowering the limit doesn't stop running accounts; it applies from the next start.");
         A("Set.MaxRunningNow", " (Hiện đang chạy {0}.)", " ({0} running now.)");
         A("Set.AutoSleep", "Tự cho ngủ tài khoản không dùng sau", "Auto-sleep unused accounts after");
+        A("Set.AutoSleep.Desc", "Tài khoản Zalo PC không dùng quá số phút đặt sẽ tự tắt để tiết kiệm RAM; bấm chọn lại để tự mở.",
+            "Zalo PC accounts unused past this time close to save RAM; select them again to reopen.");
         A("Set.Minutes", "phút", "min");
         A("Set.AutoSleepDesc", "Không áp dụng cho tài khoản ghim, tài khoản gọi điện và tài khoản đang chọn. Tài khoản ngủ không nhận tin trên PC.",
             "Doesn't apply to pinned accounts, the call-right account or the selected account. Sleeping accounts don't receive messages on this PC.");
         A("Set.Startup", "Khởi động", "Startup");
         A("Set.AutoStartWin", "Khởi động cùng Windows", "Start with Windows");
+        A("Set.AutoStartWin.Desc", "Thêm Multi DépLào vào mục khởi động của tài khoản Windows hiện tại (không cần quyền quản trị).",
+            "Adds Multi DépLào to startup for the current Windows user (no administrator rights needed).");
         A("Set.ZaloRunWarn", "Zalo cũng đang tự khởi động cùng Windows và có thể giành quyền gọi. Nên tắt Zalo trong Task Manager › Startup apps.",
             "Zalo also starts with Windows and may take over calls. Consider turning Zalo off in Task Manager › Startup apps.");
         A("Call.AutoFixTitle", "Quyền gọi", "Calling");
@@ -228,6 +242,8 @@ public static class Strings
         A("Set.StartupDesc", "Mở Multi DépLào khi đăng nhập Windows. Tài khoản đặt 'tự bật' sẽ tự mở.",
             "Open Multi DépLào when you sign in to Windows. Accounts set to 'start when app opens' open automatically.");
         A("Set.PcNotify", "Thông báo kín cho tài khoản Zalo PC", "Private notifications for Zalo PC accounts");
+        A("Set.PcNotify.Desc", "Ẩn popup thông báo gốc của Zalo PC và thay bằng thông báo Windows chỉ hiện tên tài khoản, số tin mới.",
+            "Hides Zalo PC's own popups and shows a Windows notification with only account name and unread count.");
         A("Set.PcNotifyDesc",
             "Multi DépLào tự báo \"<tài khoản> có tin nhắn mới\" mà không kèm nội dung tin. Nên tắt thông báo của Zalo trong Windows để không bị báo trùng.",
             "Multi DépLào shows \"<account> has new messages\" without the message text. Turn off Zalo's notifications in Windows to avoid duplicates.");
@@ -235,13 +251,54 @@ public static class Strings
         A("Pc.NewMessages", "{0} có {1} tin nhắn mới", "{0} has {1} new messages");
         A("Set.AboutButton", "Giới thiệu & bản quyền", "About & copyright");
 
+        // ---- dung luong
+        A("Stor.Title", "Dung lượng", "Storage");
+        A("Stor.Calculating", "Đang tính dung lượng…", "Calculating…");
+        A("Stor.Total", "Tổng dữ liệu của app: {0}", "Total app data: {0}");
+        A("Stor.Free", "Ổ đĩa còn trống: {0}", "Free disk space: {0}");
+        A("Stor.Desc", "Chỉ đọc kích thước, không mở nội dung. Chỉ dọn được thứ của Multi DépLào; dữ liệu của tài khoản đang có và Zalo gốc không bị đụng tới.",
+            "Sizes only, nothing is opened. Only Multi DépLào's own items can be cleaned; data of existing accounts and the original Zalo are never touched.");
+        A("Stor.Accounts", "Dữ liệu theo tài khoản", "Data per account");
+        A("Stor.AccWeb", "{0} (Web)", "{0} (Web)");
+        A("Stor.WebShared", "Zalo Web dùng chung", "Zalo Web (shared)");
+        A("Stor.NoCap", "Bản sao Zalo", "Zalo copies");
+        A("Stor.Cap", "Bản sao Zalo quyền chụp", "Capture-right Zalo copies");
+        A("Stor.Logs", "Nhật ký", "Logs");
+        A("Stor.Avatars", "Ảnh đại diện", "Avatars");
+        A("Stor.Leftover", "Dữ liệu còn sót", "Leftover data");
+        A("Stor.Other", "Khác", "Other");
+        A("Stor.Cleanable", "Có thể dọn", "Can be cleaned");
+        A("Stor.NothingToClean", "Không có gì để dọn.", "Nothing to clean.");
+        A("Stor.Clean", "Dọn", "Clean");
+        A("Stor.Rescan", "Tính lại", "Recalculate");
+        A("Stor.Hardlink", "Bản sao dùng liên kết cứng nên dung lượng thật giải phóng có thể nhỏ hơn.", "Copies use hard links, so the space actually freed may be smaller.");
+        A("Stor.Kind.OrphanProfile", "Dữ liệu tài khoản đã xóa: {0}", "Data of a deleted account: {0}");
+        A("Stor.Kind.OrphanWeb", "Dữ liệu Zalo Web của tài khoản đã xóa: {0}", "Zalo Web data of a deleted account: {0}");
+        A("Stor.Kind.OldNoCap", "Bản sao Zalo cũ: {0}", "Old Zalo copy: {0}");
+        A("Stor.Kind.CapCopy", "Bản sao quyền chụp của {0}", "Capture copy of {0}");
+        A("Stor.Kind.Trash", "Phần còn sót của lần dọn dở: {0}", "Leftover of an interrupted cleanup: {0}");
+        A("Stor.Kind.OldLog","Nhật ký cũ: {0}", "Old log: {0}");
+        A("Stor.Confirm", "Xóa vĩnh viễn \"{0}\" ({1})? Không thể hoàn tác.", "Permanently delete \"{0}\" ({1})? This cannot be undone.");
+        A("Stor.Done", "Đã dọn, giải phóng {0}.", "Cleaned, freed {0}.");
+        A("Stor.Partial", "Chưa dọn hết (có tệp đang bị khóa). Đã giải phóng {0}.", "Not fully cleaned (some files are locked). Freed {0}.");
+        A("Stor.Refused", "Không dọn: mục này không còn hợp lệ hoặc đang được dùng.", "Not cleaned: this item is no longer eligible or is in use.");
+        A("Stor.Open", "Dung lượng…", "Storage…");
+
         // ---- khoa app
         A("Lk.Title", "Khóa app", "App lock");
         A("Lk.Enable", "Bật khóa", "Enable lock");
+        A("Lk.Enable.Desc", "Kích hoạt các chế độ tự khóa bên dưới và phím tắt Ctrl+L để khóa nhanh (trong app hoặc cửa sổ Zalo).",
+            "Enables the auto-lock rules below and the Ctrl+L quick-lock shortcut (in the app or a Zalo window).");
         A("Lk.OnStart", "Khóa khi mở app", "Lock when app opens");
+        A("Lk.OnStart.Desc", "Vừa mở Multi DépLào sẽ hiện ngay màn hình nhập mật khẩu và ẩn cửa sổ Zalo cho tới khi mở khóa.",
+            "Shows the password screen on launch and keeps Zalo windows hidden until unlocked.");
         A("Lk.OnMinimize", "Khóa khi thu nhỏ cửa sổ", "Lock when window is minimized");
+        A("Lk.OnMinimize.Desc", "Tự khóa ngay khi bấm thu nhỏ cửa sổ chính; lần mở lại sẽ yêu cầu nhập mật khẩu.",
+            "Locks as soon as the main window is minimized; reopening it requires your password.");
         A("Lk.IdleBefore", "Tự khóa sau", "Auto-lock after");
         A("Lk.IdleAfter", "phút không thao tác (0 = tắt)", "min idle (0 = off)");
+        A("Lk.Idle.Desc", "Tự khóa khi không có thao tác chuột hay bàn phím trên máy quá số phút đặt; nhập 0 để tắt.",
+            "Auto-locks after this many minutes with no mouse or keyboard input on the PC; set 0 to disable.");
         A("Lk.StatusSet", "Trạng thái: đã đặt mật khẩu", "Status: password set");
         A("Lk.StatusNone", "Trạng thái: chưa đặt mật khẩu", "Status: no password");
         A("Lk.Set", "Đặt mật khẩu", "Set password");
@@ -270,8 +327,8 @@ public static class Strings
         A("About.Tagline", "Chạy nhiều tài khoản Zalo PC trong một cửa sổ.", "Run multiple Zalo PC accounts in one window.");
         A("About.Author", "Tác giả: {0} — ", "Author: {0} — ");
         A("About.PrivacyTitle", "Quyền riêng tư", "Privacy");
-        A("About.Privacy", "• Không đọc nội dung tin nhắn.\n• Không gửi dữ liệu ra ngoài, không kết nối Internet.\n• Không sửa và không chèn mã vào Zalo.",
-            "• Doesn't read message content.\n• Sends no data out and makes no Internet connection.\n• Doesn't modify Zalo or inject code into it.");
+        A("About.Privacy", "• Không đọc nội dung tin nhắn.\n• Không gửi dữ liệu ra ngoài, không kết nối Internet (trừ khi bạn bật \"Báo khi có bản mới\": chỉ hỏi github.com).\n• Không sửa và không chèn mã vào Zalo.",
+            "• Doesn't read message content.\n• Sends no data out and makes no Internet connection (unless you turn on \"Notify when a new version is available\": it only asks github.com).\n• Doesn't modify Zalo or inject code into it.");
         A("About.DisclaimerTitle", "Miễn trừ trách nhiệm", "Disclaimer");
         A("About.Disclaimer",
             "PHẦN MỀM ĐƯỢC CUNG CẤP \"NGUYÊN TRẠNG\", KHÔNG KÈM BẤT KỲ BẢO ĐẢM NÀO, RÕ RÀNG HAY NGỤ Ý. TÁC GIẢ KHÔNG CHỊU TRÁCH NHIỆM VỀ BẤT KỲ THIỆT HẠI NÀO PHÁT SINH TỪ VIỆC SỬ DỤNG PHẦN MỀM, KỂ CẢ MẤT DỮ LIỆU HAY TÀI KHOẢN ZALO BỊ HẠN CHẾ.\n" +
@@ -346,6 +403,19 @@ public static class Strings
         A("Web.InstallDetailDownload", "Đang tải bộ cài…", "Downloading the installer...");
         A("Web.InstallDetailVerify", "Đang kiểm tra chữ ký…", "Verifying the signature...");
         A("Web.InstallDetailInstall", "Đang cài đặt…", "Installing...");
+
+        // ---- cap nhat app
+        A("Upd.Title", "Cập nhật", "Updates");
+        A("Upd.Enable", "Báo khi có bản mới", "Notify when a new version is available");
+        A("Upd.Enable.Desc", "Khi bật, app kết nối github.com mỗi ngày một lần để xem có bản mới; chỉ báo, không tự tải hay cài.",
+            "When enabled, the app connects to github.com once a day to check for updates; it only notifies and never downloads or installs.");
+        A("Upd.CheckNow", "Kiểm tra ngay", "Check now");
+        A("Upd.Checking", "Đang kiểm tra…", "Checking…");
+        A("Upd.UpToDate", "Bạn đang dùng bản mới nhất ({0}).", "You're using the latest version ({0}).");
+        A("Upd.Available", "Có bản mới {0}", "New version {0} available");
+        A("Upd.Error", "Không kiểm tra được (lỗi mạng).", "Couldn't check (network error).");
+        A("Upd.OpenPage", "Mở trang tải", "Open download page");
+        A("Upd.Dismiss", "Ẩn", "Dismiss");
 
         Vi = vi; En = en;
     }

@@ -7,7 +7,10 @@ Tóm tắt: Multi DépLào không đọc tin nhắn của bạn, không gửi d�
 -------------------
 - KHÔNG đọc nội dung tin nhắn, tên người gửi hay tiêu đề cửa sổ Zalo. Để báo tin mới, app chỉ đọc con số trên chấm đỏ
   của Zalo (ví dụ "3" hoặc "5+").
-- KHÔNG kết nối Internet: không máy chủ trung gian, không thu thập thống kê, không quảng cáo, không tự kiểm tra cập nhật.
+- KHÔNG kết nối Internet: không máy chủ trung gian, không thu thập thống kê, không quảng cáo.
+  Ngoại lệ duy nhất do bạn chọn: "Báo khi có bản mới" (Cài đặt → Cập nhật, mặc định TẮT). Khi bật, app hỏi trang phát hành
+  công khai trên github.com mỗi ngày một lần (hoặc khi bạn bấm "Kiểm tra ngay"); không gửi thông tin nào về bạn hay máy,
+  không tự tải, không tự cài.
   Zalo bên trong app vẫn kết nối máy chủ Zalo như khi bạn dùng Zalo bình thường.
 - KHÔNG sửa Zalo, không chèn mã vào Zalo. App chạy chính Zalo bạn đã cài, mỗi tài khoản một thư mục dữ liệu riêng.
 - KHÔNG đụng dữ liệu Zalo bạn đang dùng ngoài app (%APPDATA%\ZaloData).

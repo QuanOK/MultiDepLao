@@ -7,7 +7,7 @@ public static class RestartPolicy
     public static bool ReadyToStart(InstanceState s) => s is InstanceState.Stopped or InstanceState.Error;
 
     /// <summary>Lan bat vua roi thoat ngay khi khoi dong (khoa/tien trinh cu chua nha) -> thu lai, toi da 1 lan.</summary>
-    public static bool ShouldRetry(InstanceState s, string? reason, int retriesDone) =>
-        retriesDone < 1 && s == InstanceState.Error && reason != null
+    public static bool ShouldRetry(InstanceState s, string? reason, int retriesDone, int maxRetries = 1) =>
+        retriesDone < maxRetries && s == InstanceState.Error && reason != null
         && reason.Contains("thoat ngay khi khoi dong", StringComparison.OrdinalIgnoreCase);
 }

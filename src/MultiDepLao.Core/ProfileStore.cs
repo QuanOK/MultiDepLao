@@ -91,6 +91,12 @@ public sealed class ProfileStore
         lock (_lock) { Get(id).Color = string.IsNullOrEmpty(hex) ? null : hex!.ToUpperInvariant(); _store.Save(Config); }
     }
 
+    /// <summary>Luu vi tri/kich thuoc cua so chinh (A7).</summary>
+    public void SetWindow(WindowConfig w)
+    {
+        lock (_lock) { Config.Window = w; _store.Save(Config); }
+    }
+
     public void SetSidebarCollapsed(bool value)
     {
         lock (_lock) { Config.SidebarCollapsed = value; _store.Save(Config); }
@@ -114,6 +120,21 @@ public sealed class ProfileStore
     public void SetLastSeenVersion(string? value)
     {
         lock (_lock) { if (Config.LastSeenVersion == value) return; Config.LastSeenVersion = value; _store.Save(Config); }
+    }
+
+    public void SetCheckUpdates(bool on)
+    {
+        lock (_lock) { Config.CheckUpdates = on; _store.Save(Config); }
+    }
+
+    public void SetUpdateLastCheckUtc(DateTime? utc)
+    {
+        lock (_lock) { Config.UpdateLastCheckUtc = utc; _store.Save(Config); }
+    }
+
+    public void SetUpdateDismissedVersion(string? version)
+    {
+        lock (_lock) { if (Config.UpdateDismissedVersion == version) return; Config.UpdateDismissedVersion = version; _store.Save(Config); }
     }
 
     public void SetLanguage(string? value)

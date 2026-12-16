@@ -17,5 +17,5 @@ Giấy phép và bản chính thức:
 
 Quyền riêng tư:
 • Không đọc nội dung tin nhắn.
-• Không gửi dữ liệu ra ngoài, không kết nối Internet.
+• Không gửi dữ liệu ra ngoài, không kết nối Internet (trừ khi bạn bật "Báo khi có bản mới": chỉ hỏi github.com).
 • Không sửa và không chèn mã vào Zalo.

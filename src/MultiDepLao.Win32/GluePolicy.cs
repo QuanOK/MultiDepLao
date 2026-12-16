@@ -31,6 +31,15 @@ public static class GluePolicy
     public static int ParkWidthPx(int parkWidthDip, uint dpi) =>
         (int)Math.Round(parkWidthDip * (dpi == 0 ? 96 : dpi) / 96.0);
 
+    /// <summary>Vung dung de gan khi host thu nho: vung nho gan nhat neu hop le, neu khong suy tu vi tri binh thuong cua host (tru sidebar/thanh tieu de).</summary>
+    public static RECT MinimizedAttachRect(RECT last, RECT hostNormal)
+    {
+        if (last.Width > 0 && last.Height > 0) return last;
+        int l = hostNormal.Left + 260, t = hostNormal.Top + 40;
+        int w = Math.Max(400, hostNormal.Right - l - 10), h = Math.Max(500, hostNormal.Bottom - t - 10);
+        return RECT.FromXywh(l, t, w, h);
+    }
+
     /// <summary>Co nen thu hep cua so an khong: da gan, khong co dinh kich thuoc, dang rong hon muc thu hep.</summary>
     public static bool ShouldPark(bool isFixed, int currentWidth, int parkWidthPx) => !isFixed && currentWidth > parkWidthPx;
 
@@ -45,6 +54,19 @@ public static class GluePolicy
     /// khi Zalo tu ShowWindow thi cung khong ai thay. Giu nguyen kich thuoc w x h, top = mep tren vung ao.
     /// </summary>
     public static RECT OffscreenRect(RECT virt, int w, int h) => RECT.FromXywh(virt.Left - w - OffscreenGap, virt.Top, w, h);
+
+    /// <summary>
+    /// Lenh Park (SetWindowPos async) da phat ra tu rect <paramref name="parkedFrom"/> cach day <paramref name="ageMs"/> ms; Zalo
+    /// bao doi vi tri nhung rect doc ra van la rect cu -> lenh van dang cho xu ly (su kien do chinh Park gay ra), khong
+    /// can phat lenh Park nua. Rect doi (Zalo tu di chuyen that) hoac qua han -> phai Park.
+    /// </summary>
+    public static bool ParkStillPending(RECT current, RECT parkedFrom, long ageMs) =>
+        CommandPending(ageMs) && current.Same(parkedFrom);
+
+    /// <summary>Lenh async (SetWindowPos/ShowWindowAsync) phat ra cach day <paramref name="ageMs"/> ms: chua nen coi ket qua doc ra la cuoi cung.</summary>
+    public static bool CommandPending(long ageMs) => ageMs >= 0 && ageMs < ParkPendingMs;
+
+    public const int ParkPendingMs = 300;
 
     public const int PopupClickWindowMs = 3000;
 
@@ -70,6 +92,13 @@ public static class GluePolicy
     /// <summary>Nhieu kha nang vua bam popup: popup con "moi" va con tro nam gan rect cuoi cung cua no.</summary>
     public static bool PopupClickLikely(DateTime nowUtc, bool visibleNow, DateTime? lastSeenUtc, RECT lastRect, int cx, int cy) =>
         PopupRecent(nowUtc, visibleNow, lastSeenUtc) && PointNearRect(cx, cy, lastRect);
+
+    /// <summary>
+    /// Cua so Zalo cua mot tai khoan phai AN khi: co lop phu (menu/hop thoai), tai khoan khong duoc chon, dang khoi dong (Settling),
+    /// hoac dang tat (Stopping: Zalo dang thoat ve khung trang; Phase 5 3c do duoc 600-700 ms lo ra trong vung app).
+    /// </summary>
+    public static bool WantHidden(bool overlay, bool selected, bool settling, bool stopping) =>
+        overlay || !selected || settling || stopping;
 
     public static bool LogAllowed(DateTime now, DateTime lastLog) => (now - lastLog).TotalMilliseconds >= LogIntervalMs;
 }
